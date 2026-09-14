@@ -251,6 +251,7 @@ type
     LT_TLSv1_1,
     LT_TLSv1_2,
     LT_TLSv1_3,
+    LT_TLSv1_2_or_later,
     LT_SSHv2
     );
 

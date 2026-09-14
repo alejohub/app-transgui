@@ -88,7 +88,7 @@ interface
 uses
   SysUtils, Classes,
   {$IFDEF DELPHI23_UP} AnsiStrings, {$ENDIF}
-  blcksock, synsock, synautil,
+  blcksock, synsock, synautil, synaip,
   ssl_openssl3_lib;
 
 type
@@ -99,8 +99,10 @@ type
   protected
     FSsl: PSSL;
     Fctx: PSSL_CTX;
+    FTrustedCertificates: array of AnsiString;
     function SSLCheck: Boolean;
     function SetSslKeys: boolean;
+    function AddTrustedCertificates: Boolean;
     function Init(server:Boolean): Boolean;
     function DeInit: Boolean;
     function Prepare(server:Boolean): Boolean;
@@ -152,6 +154,7 @@ type
     function GetCipherAlgBits: integer; override;
     {:See @inherited}
     function GetVerifyCert: integer; override;
+    function AddTrustedCertificate(const Certificate: AnsiString): Boolean;
   end;
 
 implementation
@@ -179,6 +182,7 @@ begin
   FCiphers := 'DEFAULT';
   FSsl := nil;
   Fctx := nil;
+  SetLength(FTrustedCertificates, 0);
 end;
 
 destructor TSSLOpenSSL3.Destroy;
@@ -341,6 +345,57 @@ begin
   end;
 end;
 
+function TSSLOpenSSL3.AddTrustedCertificate(const Certificate: AnsiString): Boolean;
+var
+  I: Integer;
+begin
+  Result := Certificate <> '';
+  if not Result then
+    Exit;
+  for I := 0 to High(FTrustedCertificates) do
+    if FTrustedCertificates[I] = Certificate then
+      Exit;
+  SetLength(FTrustedCertificates, Length(FTrustedCertificates) + 1);
+  FTrustedCertificates[High(FTrustedCertificates)] := Certificate;
+end;
+
+function TSSLOpenSSL3.AddTrustedCertificates: Boolean;
+var
+  I: Integer;
+  Store: PX509_STORE;
+  Certificate: PX509;
+  Buffer: PBIO;
+begin
+  Result := True;
+  if Length(FTrustedCertificates) = 0 then
+    Exit;
+  Store := SSL_CTX_get_cert_store(FCtx);
+  if Store = nil then
+    Exit(False);
+  for I := 0 to High(FTrustedCertificates) do
+  begin
+    Buffer := BioNew(BioSMem);
+    if Buffer = nil then
+      Exit(False);
+    try
+      if BioWrite(Buffer, FTrustedCertificates[I], Length(FTrustedCertificates[I])) <>
+        Length(FTrustedCertificates[I]) then
+        Exit(False);
+      Certificate := d2iX509bio(Buffer, nil);
+      if Certificate = nil then
+        Exit(False);
+      try
+        if X509_STORE_add_cert(Store, Certificate) <> 1 then
+          Exit(False);
+      finally
+        X509Free(Certificate);
+      end;
+    finally
+      BioFreeAll(Buffer);
+    end;
+  end;
+end;
+
 function TSSLOpenSSL3.SetSslKeys: boolean;
 var
   st: TFileStream;
@@ -371,6 +426,8 @@ begin
     if FCertCAFile <> '' then
       if SslCtxLoadVerifyLocations(FCtx, FCertCAFile, '') <> 1 then
         Exit;
+    if not AddTrustedCertificates then
+      Exit;
     if FPFXfile <> '' then
     begin
       try
@@ -434,6 +491,8 @@ begin
           SslCtxCtrl(Fctx, SSL_CTRL_SET_MIN_PROTO_VERSION, TLS1_3_VERSION, nil);
           SslCtxCtrl(Fctx, SSL_CTRL_SET_MAX_PROTO_VERSION, TLS1_3_VERSION, nil);
         end;
+      LT_TLSv1_2_or_later:
+        SslCtxCtrl(Fctx, SSL_CTRL_SET_MIN_PROTO_VERSION, TLS1_2_VERSION, nil);
     end;
     s := FCiphers;
     SslCtxSetCipherList(Fctx, s);
@@ -508,8 +567,24 @@ begin
     end;
     if SNIHost<>'' then
     begin
-      SSLCtrl(Fssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, PAnsiChar(AnsiString(SNIHost)));
-      SslSet1Host(Fssl, PAnsiChar(AnsiString(SNIHost)));
+      if IsIP(SNIHost) or IsIP6(SNIHost) then
+      begin
+        if SslSet1IpAsc(Fssl, PAnsiChar(AnsiString(SNIHost))) <> 1 then
+        begin
+          FLastErrorDesc := 'Unable to configure TLS IP address verification.';
+          Exit;
+        end;
+      end
+      else
+      begin
+        SSLCtrl(Fssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name,
+          PAnsiChar(AnsiString(SNIHost)));
+        if SslSet1Host(Fssl, PAnsiChar(AnsiString(SNIHost))) <> 1 then
+        begin
+          FLastErrorDesc := 'Unable to configure TLS host name verification.';
+          Exit;
+        end;
+      end;
     end;
     if FSocket.ConnectionTimeout <= 0 then //do blocking call of SSL_Connect
     begin

@@ -221,6 +221,8 @@ const
   X509_V_ERR_UNHANDLED_CRITICAL_EXTENSION = 34;
   //The application is not happy
   X509_V_ERR_APPLICATION_VERIFICATION = 50;
+  X509_V_ERR_HOSTNAME_MISMATCH = 62;
+  X509_V_ERR_IP_ADDRESS_MISMATCH = 64;
 
   SSL_FILETYPE_ASN1	= 2;
   SSL_FILETYPE_PEM = 1;
@@ -283,6 +285,7 @@ var
   function SSLGetVerifyResult(ssl: PSSL):Integer;
   function SSLCtrl(ssl: PSSL; cmd: integer; larg: integer; parg: SslPtr):Integer;
   function SslSet1Host(ssl: PSSL; hostname: PAnsiChar):Integer;
+  function SslSet1IpAsc(ssl: PSSL; ip: PAnsiChar):Integer;
 
 // libeay.dll
 
@@ -399,6 +402,8 @@ type
   TSSLGetVerifyResult = function(ssl: PSSL):Integer; cdecl;
   TSSLCtrl = function(ssl: PSSL; cmd: integer; larg: integer; parg: SslPtr):Integer; cdecl;
   TSslSet1Host = function(ssl: PSSL; hostname: PAnsiChar):Integer; cdecl;
+  TSslGet0Param = function(ssl: PSSL): SslPtr; cdecl;
+  TX509VerifyParamSet1IpAsc = function(param: SslPtr; ip: PAnsiChar): Integer; cdecl;
 
   TSSLSetTlsextHostName = function(ssl: PSSL; buf: PAnsiChar):Integer; cdecl;
 
@@ -501,6 +506,8 @@ var
   _SSLGetVerifyResult: TSSLGetVerifyResult = nil;
   _SSLCtrl: TSSLCtrl = nil;
   _SslSet1Host: TSslSet1Host = nil;
+  _SslGet0Param: TSslGet0Param = nil;
+  _X509VerifyParamSet1IpAsc: TX509VerifyParamSet1IpAsc = nil;
   
 // libeay.dll
 
@@ -854,6 +861,20 @@ begin
     Result := _SslSet1Host(ssl, hostname)
   else
     Result := 0;
+end;
+
+function SslSet1IpAsc(ssl: PSSL; ip: PAnsiChar):Integer;
+var
+  Param: SslPtr;
+begin
+  Result := 0;
+  if InitSSLInterface and Assigned(_SslGet0Param) and
+    Assigned(_X509VerifyParamSet1IpAsc) then
+  begin
+    Param := _SslGet0Param(ssl);
+    if Param <> nil then
+      Result := _X509VerifyParamSet1IpAsc(Param, ip);
+  end;
 end;
 
 // libeay.dll
@@ -1312,6 +1333,8 @@ begin
         _SslGetVerifyResult := GetProcAddr(SSLLibHandle, 'SSL_get_verify_result');
         _SslCtrl := GetProcAddr(SSLLibHandle, 'SSL_ctrl');
         _SslSet1Host := GetProcAddr(SSLLibHandle, 'SSL_set1_host');
+        _SslGet0Param := GetProcAddr(SSLLibHandle, 'SSL_get0_param');
+        _X509VerifyParamSet1IpAsc := GetProcAddr(SSLUtilHandle, 'X509_VERIFY_PARAM_set1_ip_asc');
         
         _OPENSSL_sk_new_null:= GetProcAddr(SSLUtilHandle, 'OPENSSL_sk_new_null');
         _OPENSSL_sk_num:= GetProcAddr(SSLUtilHandle, 'OPENSSL_sk_num');
@@ -1462,6 +1485,8 @@ begin
     _SslGetVerifyResult := nil;
     _SslCtrl := nil;
     _SslSet1Host := nil;
+    _SslGet0Param := nil;
+    _X509VerifyParamSet1IpAsc := nil;
 
     _X509New := nil;
     _X509Free := nil;
