@@ -350,6 +350,11 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="rpcprotocol.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="RpcProtocol"/>
+      </Unit>
+      <Unit>
         <Filename Value="tlsconfig.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="TlsConfig"/>

@@ -35,7 +35,8 @@ program transguitest;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, consoletestrunner, trackeruritest, tlspolicytest, windowscertstoretest;
+  Classes, consoletestrunner, trackeruritest, tlspolicytest, windowscertstoretest,
+  rpcprotocoltest;
 
 type
 

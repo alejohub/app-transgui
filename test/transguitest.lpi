@@ -41,6 +41,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="rpcprotocoltest.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="../trackeruri.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="TrackerUri"/>
@@ -54,6 +58,11 @@
         <Filename Value="../windowscertstore.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="WindowsCertStore"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../rpcprotocol.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="RpcProtocol"/>
       </Unit>
     </Units>
   </ProjectOptions>

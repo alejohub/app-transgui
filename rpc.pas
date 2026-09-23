@@ -101,6 +101,7 @@ type
     FConnected: boolean;
     FTorrentFields: string;
     FRPCVersion: integer;
+    FUseJsonRpc: boolean;
     XTorrentSession: string;
     FMainThreadId: TThreadID;
     FRpcPath: string;
@@ -156,7 +157,8 @@ var
 
 implementation
 
-uses Main, ssl_openssl3_lib, synafpc, blcksock, TlsConfig, TlsPolicy;
+uses Main, ssl_openssl3_lib, synafpc, blcksock, TlsConfig, TlsPolicy,
+  RpcProtocol;
 
 function TranslateTableToObjects(reply: TJSONObject) : TJSONObject;
 var
@@ -351,6 +353,8 @@ begin
         FRpc.FRPCVersion := args.Integers['rpc-version']
       else
         FRpc.FRPCVersion := 0;
+      if FRpc.FRPCVersion >= 18 then
+        FRpc.FUseJsonRpc:=True;
       if args.IndexOfName('version') >= 0 then
         s:=' ' + args.Strings['version']
       else
@@ -675,7 +679,7 @@ end;
 function TRpc.SendRequest(req: TJSONObject; ReturnArguments: boolean; ATimeOut: integer): TJSONObject;
 var
   obj: TJSONData;
-  res: TJSONObject;
+  res, wireReq, modernResult, wrapper: TJSONObject;
   jp: TJSONParser;
   s: string;
   i, j, OldTimeOut, RetryCnt: integer;
@@ -695,7 +699,16 @@ begin
       OldTimeOut:=Http.Timeout;
       RequestStartTime:=Now;
       Http.Document.Clear;
-      s:=req.AsJSON;
+      if FUseJsonRpc then begin
+        wireReq:=ToJsonRpcRequest(req);
+        try
+          s:=wireReq.AsJSON;
+        finally
+          wireReq.Free;
+        end;
+      end
+      else
+        s:=req.AsJSON;
       Http.Document.Write(PChar(s)^, Length(s));
       s:='';
       Http.Headers.Clear;
@@ -723,11 +736,13 @@ begin
       else begin
         if Http.ResultCode = 409 then begin
           XTorrentSession:='';
-          for j:=0 to Http.Headers.Count - 1 do
-            if Pos('x-transmission-session-id:', AnsiLowerCase(Http.Headers[j])) > 0 then begin
+          for j:=0 to Http.Headers.Count - 1 do begin
+            if Pos('x-transmission-rpc-version:', AnsiLowerCase(Http.Headers[j])) = 1 then
+              FUseJsonRpc:=RpcVersionSupportsJson(Trim(Copy(Http.Headers[j],
+                Pos(':', Http.Headers[j]) + 1, MaxInt)));
+            if Pos('x-transmission-session-id:', AnsiLowerCase(Http.Headers[j])) = 1 then
               XTorrentSession:=Http.Headers[j];
-              break;
-            end;
+          end;
           if XTorrentSession <> '' then begin
             if i = RetryCnt then begin
               if FMainThreadId <> GetCurrentThreadId then
@@ -819,6 +834,24 @@ begin
         try
           if obj is TJSONObject then begin
             res:=obj as TJSONObject;
+            if FUseJsonRpc then begin
+              if res.Find('error') <> nil then
+                Status:=JsonRpcErrorMessage(res)
+              else begin
+                modernResult:=res.Find('result') as TJSONObject;
+                if modernResult = nil then
+                  Status:='Invalid JSON-RPC result.'
+                else begin
+                  Result:=FromJsonRpcResult(modernResult);
+                  if not ReturnArguments then begin
+                    wrapper:=TJSONObject.Create;
+                    wrapper.Add('arguments', Result);
+                    Result:=wrapper;
+                  end;
+                end;
+              end;
+              break;
+            end;
             s:=res.Strings['result'];
             if AnsiCompareText(s, 'success') <> 0 then begin
               if Trim(s) = '' then
@@ -868,6 +901,15 @@ begin
     Fields.Delete(idx);
 end;
 
+procedure DeleteIfPresent(Fields: TStringList; const Field: string);
+var
+  idx: integer;
+begin
+  idx:=Fields.IndexOf(Field);
+  if idx >= 0 then
+    Fields.Delete(idx);
+end;
+
 function TRpc.RequestInfo(TorrentId: integer; const Fields: array of const; const ExtraFields: array of string): TJSONObject;
 var
   req, args: TJSONObject;
@@ -891,6 +933,16 @@ begin
     sl.Sort;
 
     DeleteIfRpcLessThan(sl, 'labels', FRPCVersion, 16);
+    if FUseJsonRpc then begin
+      // These fields only exist on older daemons. The UI already uses
+      // trackerStats and the newer limit fields at this RPC version.
+      DeleteIfPresent(sl, 'announceResponse');
+      DeleteIfPresent(sl, 'downloadLimitMode');
+      DeleteIfPresent(sl, 'uploadLimitMode');
+      DeleteIfPresent(sl, 'nextAnnounceTime');
+      DeleteIfPresent(sl, 'seeders');
+      DeleteIfPresent(sl, 'leechers');
+    end;
 
     for i:=sl.Count-2 downto 0 do
       if (sl[i]=sl[i+1]) then
@@ -1029,6 +1081,7 @@ procedure TRpc.Connect;
 begin
   CurTorrentId:=0;
   XTorrentSession:='';
+  FUseJsonRpc:=False;
   RequestFullInfo:=True;
   ReconnectAllowed:=False;
   RefreshNow:=[];
