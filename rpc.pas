@@ -101,7 +101,6 @@ type
     FConnected: boolean;
     FTorrentFields: string;
     FRPCVersion: integer;
-    FUseJsonRpc: boolean;
     XTorrentSession: string;
     FMainThreadId: TThreadID;
     FRpcPath: string;
@@ -353,8 +352,6 @@ begin
         FRpc.FRPCVersion := args.Integers['rpc-version']
       else
         FRpc.FRPCVersion := 0;
-      if FRpc.FRPCVersion >= 18 then
-        FRpc.FUseJsonRpc:=True;
       if args.IndexOfName('version') >= 0 then
         s:=' ' + args.Strings['version']
       else
@@ -683,7 +680,7 @@ var
   jp: TJSONParser;
   s: string;
   i, j, OldTimeOut, RetryCnt: integer;
-  locked, r: boolean;
+  r: boolean;
 begin
   if FRpcPath = '' then
     FRpcPath:=DefaultRpcPath;
@@ -694,21 +691,16 @@ begin
   repeat
     Inc(i);
     HttpLock.Enter;
-    locked:=True;
     try
       OldTimeOut:=Http.Timeout;
       RequestStartTime:=Now;
       Http.Document.Clear;
-      if FUseJsonRpc then begin
-        wireReq:=ToJsonRpcRequest(req);
-        try
-          s:=wireReq.AsJSON;
-        finally
-          wireReq.Free;
-        end;
-      end
-      else
-        s:=req.AsJSON;
+      wireReq:=ToJsonRpcRequest(req);
+      try
+        s:=wireReq.AsJSON;
+      finally
+        wireReq.Free;
+      end;
       Http.Document.Write(PChar(s)^, Length(s));
       s:='';
       Http.Headers.Clear;
@@ -737,9 +729,6 @@ begin
         if Http.ResultCode = 409 then begin
           XTorrentSession:='';
           for j:=0 to Http.Headers.Count - 1 do begin
-            if Pos('x-transmission-rpc-version:', AnsiLowerCase(Http.Headers[j])) = 1 then
-              FUseJsonRpc:=RpcVersionSupportsJson(Trim(Copy(Http.Headers[j],
-                Pos(':', Http.Headers[j]) + 1, MaxInt)));
             if Pos('x-transmission-session-id:', AnsiLowerCase(Http.Headers[j])) = 1 then
               XTorrentSession:=Http.Headers[j];
           end;
@@ -814,8 +803,6 @@ begin
         end;
         Http.Document.Position:=0;
         jp:=CreateJsonParser(Http);
-        HttpLock.Leave;
-        locked:=False;
         RequestStartTime:=0;
         try
           try
@@ -834,45 +821,24 @@ begin
         try
           if obj is TJSONObject then begin
             res:=obj as TJSONObject;
-            if FUseJsonRpc then begin
-              if res.Find('error') <> nil then
-                Status:=JsonRpcErrorMessage(res)
+            if (res.Find('id') = nil) or
+              (res.Find('id').JSONType <> jtNumber) or
+              (res.Integers['id'] <> 1) then
+              Status:='Invalid JSON-RPC response ID.'
+            else if res.Find('error') <> nil then
+              Status:=JsonRpcErrorMessage(res)
+            else begin
+              modernResult:=res.Find('result') as TJSONObject;
+              if modernResult = nil then
+                Status:='Invalid JSON-RPC result.'
               else begin
-                modernResult:=res.Find('result') as TJSONObject;
-                if modernResult = nil then
-                  Status:='Invalid JSON-RPC result.'
-                else begin
-                  Result:=FromJsonRpcResult(modernResult);
-                  if not ReturnArguments then begin
-                    wrapper:=TJSONObject.Create;
-                    wrapper.Add('arguments', Result);
-                    Result:=wrapper;
-                  end;
+                Result:=FromJsonRpcResult(modernResult);
+                if not ReturnArguments then begin
+                  wrapper:=TJSONObject.Create;
+                  wrapper.Add('arguments', Result);
+                  Result:=wrapper;
                 end;
               end;
-              break;
-            end;
-            s:=res.Strings['result'];
-            if AnsiCompareText(s, 'success') <> 0 then begin
-              if Trim(s) = '' then
-                s:='Unknown error.';
-              Status:=s;
-            end
-            else begin
-              if ReturnArguments then begin
-                Result:=res.Objects['arguments'];
-                if Result = nil then
-                  Status:='Arguments object not found.'
-                else begin
-//                res.Extract(Result); // lazarus 1.2.6 ok
-                  res.Extract(res.IndexOf(Result)); // fix Tample :) lazarus 1.4.0 and high!
-                  FreeAndNil(obj);
-                end;
-              end
-              else
-                Result:=res;
-              if Result <> nil then
-                obj:=nil;
             end;
             break;
           end
@@ -886,8 +852,7 @@ begin
       end;
     finally
       RequestStartTime:=0;
-      if locked then
-        HttpLock.Leave;
+      HttpLock.Leave;
     end;
   until i >= RetryCnt;
 end;
@@ -933,16 +898,14 @@ begin
     sl.Sort;
 
     DeleteIfRpcLessThan(sl, 'labels', FRPCVersion, 16);
-    if FUseJsonRpc then begin
-      // These fields only exist on older daemons. The UI already uses
-      // trackerStats and the newer limit fields at this RPC version.
-      DeleteIfPresent(sl, 'announceResponse');
-      DeleteIfPresent(sl, 'downloadLimitMode');
-      DeleteIfPresent(sl, 'uploadLimitMode');
-      DeleteIfPresent(sl, 'nextAnnounceTime');
-      DeleteIfPresent(sl, 'seeders');
-      DeleteIfPresent(sl, 'leechers');
-    end;
+    // These fields only exist on older daemons. The UI already uses
+    // trackerStats and the newer limit fields at this RPC version.
+    DeleteIfPresent(sl, 'announceResponse');
+    DeleteIfPresent(sl, 'downloadLimitMode');
+    DeleteIfPresent(sl, 'uploadLimitMode');
+    DeleteIfPresent(sl, 'nextAnnounceTime');
+    DeleteIfPresent(sl, 'seeders');
+    DeleteIfPresent(sl, 'leechers');
 
     for i:=sl.Count-2 downto 0 do
       if (sl[i]=sl[i+1]) then
@@ -1081,7 +1044,6 @@ procedure TRpc.Connect;
 begin
   CurTorrentId:=0;
   XTorrentSession:='';
-  FUseJsonRpc:=False;
   RequestFullInfo:=True;
   ReconnectAllowed:=False;
   RefreshNow:=[];

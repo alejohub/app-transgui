@@ -9,7 +9,8 @@ uses fpcunit, testregistry;
 type
   TRpcProtocolTest = class(TTestCase)
   published
-    procedure NegotiatesFromVersionHeader;
+    procedure ConvertsRequestWithoutArguments;
+    procedure ConvertsEmptyResult;
     procedure ConvertsLegacyRequest;
     procedure ConvertsRenamedSessionSettings;
     procedure AcceptsFloatingSpeedLimitFromTransmission410;
@@ -22,12 +23,41 @@ implementation
 
 uses fpjson, jsonparser, RpcProtocol;
 
-procedure TRpcProtocolTest.NegotiatesFromVersionHeader;
+procedure TRpcProtocolTest.ConvertsRequestWithoutArguments;
+var
+  Source, Converted: TJSONObject;
 begin
-  AssertFalse(RpcVersionSupportsJson('5.3.0'));
-  AssertTrue(RpcVersionSupportsJson('6.0.0'));
-  AssertTrue(RpcVersionSupportsJson('6.1.0'));
-  AssertFalse(RpcVersionSupportsJson('garbage'));
+  Source:=GetJSON('{"method":"session-stats"}') as TJSONObject;
+  try
+    Converted:=ToJsonRpcRequest(Source);
+    try
+      AssertEquals('2.0', Converted.Strings['jsonrpc']);
+      AssertEquals('session_stats', Converted.Strings['method']);
+      AssertEquals(1, Converted.Integers['id']);
+      AssertEquals(0, Converted.Objects['params'].Count);
+    finally
+      Converted.Free;
+    end;
+  finally
+    Source.Free;
+  end;
+end;
+
+procedure TRpcProtocolTest.ConvertsEmptyResult;
+var
+  Source, Converted: TJSONObject;
+begin
+  Source:=GetJSON('{}') as TJSONObject;
+  try
+    Converted:=FromJsonRpcResult(Source);
+    try
+      AssertEquals(0, Converted.Count);
+    finally
+      Converted.Free;
+    end;
+  finally
+    Source.Free;
+  end;
 end;
 
 procedure TRpcProtocolTest.ConvertsLegacyRequest;

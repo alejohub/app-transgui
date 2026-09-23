@@ -6,7 +6,6 @@ interface
 
 uses fpjson;
 
-function RpcVersionSupportsJson(const Version: string): Boolean;
 function ToJsonRpcRequest(const LegacyRequest: TJSONObject): TJSONObject;
 function FromJsonRpcResult(const ModernResult: TJSONObject): TJSONObject;
 function JsonRpcErrorMessage(const Reply: TJSONObject): string;
@@ -33,16 +32,6 @@ const
     'seedRatioLimited|seedRatioMode|sizeWhenDone|totalSize|trackerList|' +
     'trackerStats|uploadedBytes|uploadedEver|uploadLimit|uploadLimited|' +
     'uploadRatio|';
-
-function RpcVersionSupportsJson(const Version: string): Boolean;
-var
-  Major: Integer;
-  Dot: SizeInt;
-begin
-  Dot:=Pos('.', Version);
-  Result:=(Dot > 1) and TryStrToInt(Copy(Version, 1, Dot - 1), Major)
-    and (Major >= 6);
-end;
 
 function ToSnakeCase(const Name: string): string;
 var
