@@ -45,7 +45,7 @@ uses
   {$ifdef darwin}
   MacOSThemeDetect, CocoaConfig,
   {$endif}
-  Graphics, Dialogs, ComCtrls, Menus, ActnList, LCLVersion,
+  Graphics, Dialogs, ComCtrls, Buttons, Menus, ActnList, LCLVersion,
   httpsend, StdCtrls, fpjson, jsonparser, ExtCtrls, rpc, syncobjs, variants, varlist, IpResolver,
   zipper, ResTranslator, VarGrid, StrUtils, LCLProc, Grids, utils, AddTorrent, Types,
   LazFileUtils, LazUTF8, StringToVK, passwcon, RegExpr,
@@ -278,9 +278,8 @@ type
     ApplicationProperties: TApplicationProperties;
     MenuItem501: TMenuItem;
     MenuItem502: TMenuItem;
-    SearchToolbar: TToolBar;
     Separator1: TMenuItem;
-    tbSearchCancel: TToolButton;
+    tbSearchCancel: TSpeedButton;
     LocalWatchTimer: TTimer;
     ToolButton10: TToolButton;
     txDummy1: TLabel;
@@ -926,16 +925,6 @@ begin
 {$endif}
 end;
 
-function GetBtnShadowColor: TColor;
-begin
-{$ifdef darwin}
-  if (MacOSThemeDetect.IsDarkMode) then Result := $5b5b5b
-  else Result := $929292;
-{$else}
-  Result := clBtnShadow;
-{$endif}
-end;
-
 procedure ReadVersionInfo;
 var
   file_ver_info : TFileVersionInfo;
@@ -1336,7 +1325,6 @@ var
   R, RR: TRect;
   i, j, h: integer;
   s: string;
-  cl: TColor;
   Progress: double;
   sz: TSize;
   ts: TTextStyle;
@@ -1344,38 +1332,34 @@ begin
   Progress:=double(Sender.Items[ADataCol, ARow]);
   with Sender.Canvas do begin
     R:=ACellRect;
-    FrameRect(R);
     s:=Format('%.1f%%', [Progress]);
     sz:=TextExtent(s);
-    InflateRect(R, -1, -1);
-    Pen.Color:=clBtnFace;
-    Rectangle(R);
-    InflateRect(R, -1, -1);
+    InflateRect(R, -2, -2);
+    if (R.Right <= R.Left) or (R.Bottom <= R.Top) then
+      exit;
 
-    i:=R.Left + Round(Progress*(R.Right - R.Left)/100.0);
-    j:=(R.Top + R.Bottom) div 2;
+    i:=R.Left + Round(EnsureRange(Progress, 0.0, 100.0)*(R.Right - R.Left)/100.0);
     h:=(R.Top + R.Bottom - sz.cy) div 2;
-    cl:=GetLikeColor(clHighlight, 70);
-    GradientFill(Rect(R.Left, R.Top, i, j), cl, clHighlight, gdVertical);
-    GradientFill(Rect(R.Left, j, i, R.Bottom), clHighlight, cl, gdVertical);
 
     ts:=TextStyle;
     ts.Layout:=tlTop;
     ts.Alignment:=taLeftJustify;
     ts.Wordbreak:=False;
-    TextStyle:=ts;
+    ts.Opaque:=False;
     j:=(R.Left + R.Right - sz.cx) div 2;
     if i > R.Left then begin
       RR:=Rect(R.Left, R.Top, i, R.Bottom);
+      Brush.Color:=clHighlight;
+      FillRect(RR);
       Font.Color:=clHighlightText;
-      TextRect(RR, j, h, s);
+      TextRect(RR, j, h, s, ts);
     end;
     if i < R.Right then begin
       RR:=Rect(i, R.Top, R.Right, R.Bottom);
-      Brush.Color:=Sender.Color;
+      Brush.Color:=clBtnFace;
       FillRect(RR);
       Font.Color:=clWindowText;
-      TextRect(RR, j, h, s);
+      TextRect(RR, j, h, s, ts);
     end;
   end;
 end;
@@ -1575,7 +1559,7 @@ begin
   if(MacOSThemeDetect.IsDarkMode) then FAlterColor:=$2e2e2e
   else FAlterColor:=$efefef;
 {$else}
-  FAlterColor:=GetLikeColor(gTorrents.Color, -$10);
+  FAlterColor:=GetLikeColor(gTorrents.Color, -$06);
 {$endif}
   gTorrents.AlternateColor:=FAlterColor;
   lvPeers.AlternateColor:=FAlterColor;
@@ -1632,6 +1616,7 @@ begin
   Application.Title:=AppName + ' v' + AppVersion;
   Caption:=Application.Title;
   TrayIcon.Icon.Assign(Application.Icon);
+  ImageList16.GetBitmap(46, imgSearch.Picture.Bitmap);
   RpcObj:=TRpc.Create;
   FTorrents:=TVarList.Create(gTorrents.Columns.Count, 0);
   FTorrents.ExtraColumns:=TorrentsExtraColumns;
@@ -6867,10 +6852,7 @@ begin
         FTorrentProgress.Height:=bmp.Height + 5 + i;
         Brush.Color:=GetWindowColor;
         FillRect(0, 0, FTorrentProgress.Width, FTorrentProgress.Height);
-        Brush.Color:=GetBtnShadowColor;
         R:=Rect(0, i + 3, FTorrentProgress.Width, FTorrentProgress.Height);
-        FillRect(R);
-        InflateRect(R, -1, -1);
         if bmp.Width > 0 then
           StretchDraw(R, bmp)
         else begin
@@ -6883,13 +6865,10 @@ begin
         FTorrentProgress.Height:=14;
         R:=Rect(0, 0, FTorrentProgress.Width, FTorrentProgress.Height);
       end;
-      Brush.Color:=GetBtnShadowColor;
-      FillRect(R);
-      InflateRect(R, -1, -1);
-      x:=R.Left + Round((R.Right - R.Left)*Done/100.0);
+      x:=R.Left + Round((R.Right - R.Left)*EnsureRange(Done, 0.0, 100.0)/100.0);
       Brush.Color:=GetProgressBarColor;
       FillRect(R.Left, R.Top, x, R.Bottom);
-      Brush.Color:=GetWindowColor;
+      Brush.Color:=clBtnFace;
       FillRect(x, R.Top, R.Right, R.Bottom);
     end;
     if pbDownloaded.Height <> FTorrentProgress.Height then begin
