@@ -12,9 +12,10 @@ $ErrorActionPreference = 'Stop'
 
 $RepositoryRoot = $PSScriptRoot
 $OutputDir = Join-Path $RepositoryRoot 'dist\windows-x64'
-$OpenSslVersion = '3.5.8'
-$OpenSslUrl = 'https://slproweb.com/download/Win64OpenSSL_Light-3_5_8.exe'
-$OpenSslSha256 = '86A34BBC39269D9F40EB02E1B19AE61CF6316518844F45C153B0A7D86DB9CDFC'
+$OpenSslVersion = '3.5.10'
+$OpenSslInstallerName = "Win64OpenSSL_Light-$($OpenSslVersion.Replace('.', '_')).exe"
+$OpenSslUrl = "https://slproweb.com/download/$OpenSslInstallerName"
+$OpenSslSha256 = '0C32F4954D0E619A3547E242B67EFE23E347EAA532E4882CFF4DF86084BE4817'
 $OpenSslRuntimeNames = @('libcrypto-3-x64.dll', 'libssl-3-x64.dll')
 
 function Require-File {
@@ -132,7 +133,7 @@ function Get-OpenSslRuntimeDirectory {
     $installerPath = $OpenSslInstaller
 
     if ([string]::IsNullOrWhiteSpace($installerPath)) {
-        $installerPath = Join-Path $cacheDirectory 'Win64OpenSSL_Light-3_5_8.exe'
+        $installerPath = Join-Path $cacheDirectory $OpenSslInstallerName
         New-Item -ItemType Directory -Path $cacheDirectory -Force | Out-Null
         if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
             Invoke-WebRequest -Uri $OpenSslUrl -OutFile $installerPath

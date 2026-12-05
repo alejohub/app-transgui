@@ -22,7 +22,7 @@ El instalador oficial y sus sumas de verificación están publicados en la [pág
    ```
 
 2. Lazarus instalado, por ejemplo en `C:\lazarus`.
-3. No hace falta instalar OpenSSL manualmente. El script obtiene y verifica el runtime fijado OpenSSL 3.5.8 Win64, y lo incluye junto al ejecutable.
+3. No hace falta instalar OpenSSL manualmente. El script obtiene y verifica el runtime fijado OpenSSL 3.5.10 Win64, y lo incluye junto al ejecutable.
 
 El build local no descarga compiladores. Solo descarga el instalador OpenSSL fijado si no se proporciona previamente con `-OpenSslInstaller`; su SHA-256 y firma Authenticode se verifican antes de usarlo.
 
@@ -38,12 +38,12 @@ El resultado se crea en `dist\windows-x64\`:
 
 - `transgui.exe`
 - `lang\transgui.*`
-- `libcrypto-3-x64.dll` y `libssl-3-x64.dll` (OpenSSL 3.5.8)
+- `libcrypto-3-x64.dll` y `libssl-3-x64.dll` (OpenSSL 3.5.10)
 - `SHA256SUMS.txt`
 
 El script reconstruye las pruebas, ejecuta `transguitest.exe -a`, recompila en modo `Release`, verifica que el ejecutable y las DLL sean PE x86-64, comprueba que Windows puede cargar las DLL y que exportan los símbolos usados por Synapse, y falla ante cualquier error. Para omitir únicamente las pruebas durante diagnóstico, usa `-SkipTests`.
 
-El runtime se descarga desde [Shining Light Productions](https://slproweb.com/products/Win32OpenSSL.html), proveedor listado por el proyecto OpenSSL como distribución binaria de Windows. El instalador se ejecuta de forma silenciosa con directorio de destino `build\\openssl\\win64\\3.5.8`. Para un build sin descarga, descarga previamente el mismo instalador y pasa su ruta con `-OpenSslInstaller`; el hash debe coincidir con el fijado en el script.
+El runtime se descarga desde [Shining Light Productions](https://slproweb.com/products/Win32OpenSSL.html), proveedor listado por el proyecto OpenSSL como distribución binaria de Windows. El instalador se ejecuta de forma silenciosa con directorio de destino `build\\openssl\\win64\\3.5.10`. Para un build sin descarga, descarga previamente el mismo instalador y pasa su ruta con `-OpenSslInstaller`; el hash debe coincidir con el fijado en el script.
 
 ## Ejecutarlo desde WSL2
 
